@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ১. ডিফল্ট ডিনাই সেফটি নেট
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ২. গ্লোবাল হেল্পার ফাংশন
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'rabbanyislam89@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ৩. অ্যাপ এন্টিটি ভ্যালিডেশন
+    function isValidStoreApp(data) {
+      return data.keys().hasAll([
+          'name',
+          'category',
+          'badge',
+          'tagline',
+          'description',
+          'freeCreditNote',
+          'features',
+          'screenshotUrl',
+          'launchUrl',
+          'accent',
+          'iconKey',
+          'published',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name',
+          'category',
+          'badge',
+          'tagline',
+          'description',
+          'freeCreditNote',
+          'features',
+          'screenshotUrl',
+          'launchUrl',
+          'accent',
+          'iconKey',
+          'published',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.category is string && data.category in ['এআই টুলস', 'চাকরির প্রস্তুতি', 'পিডিএফ ও নোট', 'ব্যবসা'] &&
+        data.badge is string && data.badge.size() >= 1 && data.badge.size() <= 40 &&
+        data.tagline is string && data.tagline.size() >= 4 && data.tagline.size() <= 220 &&
+        data.description is string && data.description.size() >= 4 && data.description.size() <= 2000 &&
+        data.freeCreditNote is string && data.freeCreditNote.size() >= 2 && data.freeCreditNote.size() <= 120 &&
+        data.features is list && data.features.size() <= 8 &&
+        (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 160)) &&
+        data.screenshotUrl is string && data.screenshotUrl.size() <= 500 &&
+        (data.screenshotUrl == '' || data.screenshotUrl.matches('^https?://.+')) &&
+        data.launchUrl is string && data.launchUrl.size() >= 8 && data.launchUrl.size() <= 500 &&
+        data.launchUrl.matches('^https?://.+') &&
+        data.accent is string && data.accent in ['indigo', 'teal', 'emerald', 'amber', 'rose', 'slate'] &&
+        data.iconKey is string && data.iconKey in ['sparkles', 'target', 'book', 'briefcase', 'zap', 'layers'] &&
+        data.published is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppClick(data) {
+      return data.keys().hasAll(['appId', 'createdAt']) &&
+        data.keys().hasOnly(['appId', 'createdAt']) &&
+        isValidId(data.appId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll(['whatsappNumber', 'supportEmail', 'updatedAt']) &&
+        data.keys().hasOnly(['whatsappNumber', 'supportEmail', 'updatedAt']) &&
+        data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
+        data.supportEmail is string && data.supportEmail.size() <= 120 &&
+        data.updatedAt is timestamp;
+    }
+
+    // ৪. কালেকশন রুলস: /apps/{appId}
+    match /apps/{appId} {
+      allow get: if isValidId(appId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(appId) &&
+        isValidStoreApp(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(appId) &&
+        isValidStoreApp(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'badge',
+          'tagline',
+          'description',
+          'freeCreditNote',
+          'features',
+          'screenshotUrl',
+          'launchUrl',
+          'accent',
+          'iconKey',
+          'published',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(appId);
+    }
+
+    // ৫. কালেকশন রুলস: /appClicks/{clickId}
+    match /appClicks/{clickId} {
+      allow get: if isValidId(clickId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(clickId) &&
+        isValidAppClick(incoming()) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
+        get(/databases/$(database)/documents/apps/$(incoming().appId)).data.published == true;
+      allow update, delete: if false;
+    }
+
+    // ৬. কালেকশন রুলস: /settings/{settingId}
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'storefront';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'storefront' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'storefront' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['whatsappNumber', 'supportEmail', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ৭. কালেকশন রুলস: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

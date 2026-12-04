@@ -1,0 +1,6 @@
+{
+  "name": "AppDokan — অ্যাপ স্টোর ও PWA প্ল্যাটফর্ম",
+  "description": "আপনার নিজস্ব মোবাইল ও ওয়েব অ্যাপগুলোর জন্য একটি ইনস্টলযোগ্য অ্যাপ-সদৃশ ওয়েব স্টোরফ্রন্ট (PWA)।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

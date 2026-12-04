@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "StoreApp": {
+      "title": "StoreApp",
+      "description": "A digital app or AI service listed in the Easysolve storefront.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Display name of the app."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["এআই টুলস", "চাকরির প্রস্তুতি", "পিডিএফ ও নোট", "ব্যবসা"],
+          "description": "App category."
+        },
+        "badge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Short label badge on the app card."
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 220,
+          "description": "One-line summary of the app."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 2000,
+          "description": "Full description including free login credit details."
+        },
+        "freeCreditNote": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Short note describing free credits upon login."
+        },
+        "features": {
+          "type": "array",
+          "description": "Up to 8 feature highlights for the app."
+        },
+        "screenshotUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$",
+          "description": "Optional HTTP/HTTPS screenshot URL for the app."
+        },
+        "launchUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500,
+          "pattern": "^https?://.+$",
+          "description": "External launch URL of the app."
+        },
+        "accent": {
+          "type": "string",
+          "enum": ["indigo", "teal", "emerald", "amber", "rose", "slate"],
+          "description": "Visual accent theme for the app badge."
+        },
+        "iconKey": {
+          "type": "string",
+          "enum": ["sparkles", "target", "book", "briefcase", "zap", "layers"],
+          "description": "Icon identifier."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the app is visible on the public storefront."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the admin who created the record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "badge",
+        "tagline",
+        "description",
+        "freeCreditNote",
+        "features",
+        "screenshotUrl",
+        "launchUrl",
+        "accent",
+        "iconKey",
+        "published",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppClick": {
+      "title": "AppClick",
+      "description": "Click event recorded when a visitor launches an app.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the clicked StoreApp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of click."
+        }
+      },
+      "required": ["appId", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront support contact settings managed by admin.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "WhatsApp support number."
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Support email address."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["whatsappNumber", "supportEmail", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin UID marker.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/StoreApp" },
+      "description": "Storefront catalog of Easysolve apps."
+    },
+    "/appClicks/{clickId}": {
+      "schema": { "$ref": "#/entities/AppClick" },
+      "description": "Launch click analytics events for admin visibility."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Public storefront support settings document (storefront)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Additional admin user documents."
+    }
+  }
+}
