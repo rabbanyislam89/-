@@ -30,6 +30,10 @@ service cloud.firestore {
       );
     }
 
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 500 && (val == '' || val.matches('^https?://.+'));
+    }
+
     // ৩. অ্যাপ এন্টিটি ভ্যালিডেশন
     function isValidStoreApp(data) {
       return data.keys().hasAll([
@@ -67,15 +71,14 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
-        data.category is string && data.category in ['এআই টুলস', 'চাকরির প্রস্তুতি', 'পিডিএফ ও নোট', 'ব্যবসা'] &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 50 &&
         data.badge is string && data.badge.size() >= 1 && data.badge.size() <= 40 &&
         data.tagline is string && data.tagline.size() >= 4 && data.tagline.size() <= 220 &&
         data.description is string && data.description.size() >= 4 && data.description.size() <= 2000 &&
         data.freeCreditNote is string && data.freeCreditNote.size() >= 2 && data.freeCreditNote.size() <= 120 &&
         data.features is list && data.features.size() <= 8 &&
         (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 160)) &&
-        data.screenshotUrl is string && data.screenshotUrl.size() <= 500 &&
-        (data.screenshotUrl == '' || data.screenshotUrl.matches('^https?://.+')) &&
+        isValidOptionalUrl(data.screenshotUrl) &&
         data.launchUrl is string && data.launchUrl.size() >= 8 && data.launchUrl.size() <= 500 &&
         data.launchUrl.matches('^https?://.+') &&
         data.accent is string && data.accent in ['indigo', 'teal', 'emerald', 'amber', 'rose', 'slate'] &&
@@ -94,10 +97,110 @@ service cloud.firestore {
     }
 
     function isValidStoreSettings(data) {
-      return data.keys().hasAll(['whatsappNumber', 'supportEmail', 'updatedAt']) &&
-        data.keys().hasOnly(['whatsappNumber', 'supportEmail', 'updatedAt']) &&
+      return data.keys().hasAll([
+          'brandName',
+          'logoUrl',
+          'themeColor',
+          'defaultThemeMode',
+          'cardColumns',
+          'announcementText',
+          'showHeroSection',
+          'heroKicker',
+          'heroTitle',
+          'heroSubtitle',
+          'heroPrimaryCtaLabel',
+          'heroSecondaryCtaLabel',
+          'heroImageUrl',
+          'appsSectionTitle',
+          'appsSectionSubtitle',
+          'showHowItWorksTab',
+          'howTitle',
+          'howSubtitle',
+          'howSteps',
+          'showFaqTab',
+          'faqTitle',
+          'faqSubtitle',
+          'faqs',
+          'supportTitle',
+          'supportSubtitle',
+          'whatsappNumber',
+          'supportEmail',
+          'footerText',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName',
+          'logoUrl',
+          'themeColor',
+          'defaultThemeMode',
+          'cardColumns',
+          'announcementText',
+          'showHeroSection',
+          'heroKicker',
+          'heroTitle',
+          'heroSubtitle',
+          'heroPrimaryCtaLabel',
+          'heroSecondaryCtaLabel',
+          'heroImageUrl',
+          'appsSectionTitle',
+          'appsSectionSubtitle',
+          'showHowItWorksTab',
+          'howTitle',
+          'howSubtitle',
+          'howSteps',
+          'showFaqTab',
+          'faqTitle',
+          'faqSubtitle',
+          'faqs',
+          'supportTitle',
+          'supportSubtitle',
+          'whatsappNumber',
+          'supportEmail',
+          'footerText',
+          'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 60 &&
+        isValidOptionalUrl(data.logoUrl) &&
+        data.themeColor is string && data.themeColor in ['indigo', 'teal', 'emerald', 'blue', 'rose', 'slate'] &&
+        data.defaultThemeMode is string && data.defaultThemeMode in ['system', 'light', 'dark'] &&
+        data.cardColumns is string && data.cardColumns in ['auto', '2', '3'] &&
+        data.announcementText is string && data.announcementText.size() <= 180 &&
+        data.showHeroSection is bool &&
+        data.heroKicker is string && data.heroKicker.size() <= 160 &&
+        data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 160 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 400 &&
+        data.heroPrimaryCtaLabel is string && data.heroPrimaryCtaLabel.size() <= 60 &&
+        data.heroSecondaryCtaLabel is string && data.heroSecondaryCtaLabel.size() <= 60 &&
+        isValidOptionalUrl(data.heroImageUrl) &&
+        data.appsSectionTitle is string && data.appsSectionTitle.size() >= 1 && data.appsSectionTitle.size() <= 120 &&
+        data.appsSectionSubtitle is string && data.appsSectionSubtitle.size() <= 220 &&
+        data.showHowItWorksTab is bool &&
+        data.howTitle is string && data.howTitle.size() >= 1 && data.howTitle.size() <= 120 &&
+        data.howSubtitle is string && data.howSubtitle.size() <= 300 &&
+        data.howSteps is list && data.howSteps.size() <= 6 &&
+        (data.howSteps.size() == 0 || (
+          data.howSteps[0] is map &&
+          data.howSteps[0].keys().hasAll(['title', 'description']) &&
+          data.howSteps[0].keys().hasOnly(['title', 'description']) &&
+          data.howSteps[0].title is string && data.howSteps[0].title.size() >= 1 && data.howSteps[0].title.size() <= 120 &&
+          data.howSteps[0].description is string && data.howSteps[0].description.size() >= 1 && data.howSteps[0].description.size() <= 400
+        )) &&
+        data.showFaqTab is bool &&
+        data.faqTitle is string && data.faqTitle.size() >= 1 && data.faqTitle.size() <= 120 &&
+        data.faqSubtitle is string && data.faqSubtitle.size() <= 220 &&
+        data.faqs is list && data.faqs.size() <= 12 &&
+        (data.faqs.size() == 0 || (
+          data.faqs[0] is map &&
+          data.faqs[0].keys().hasAll(['q', 'a']) &&
+          data.faqs[0].keys().hasOnly(['q', 'a']) &&
+          data.faqs[0].q is string && data.faqs[0].q.size() >= 1 && data.faqs[0].q.size() <= 200 &&
+          data.faqs[0].a is string && data.faqs[0].a.size() >= 1 && data.faqs[0].a.size() <= 1000
+        )) &&
+        data.supportTitle is string && data.supportTitle.size() >= 1 && data.supportTitle.size() <= 120 &&
+        data.supportSubtitle is string && data.supportSubtitle.size() <= 220 &&
         data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
         data.supportEmail is string && data.supportEmail.size() <= 120 &&
+        data.footerText is string && data.footerText.size() >= 1 && data.footerText.size() <= 160 &&
         data.updatedAt is timestamp;
     }
 
@@ -161,7 +264,37 @@ service cloud.firestore {
         settingId == 'storefront' &&
         isValidStoreSettings(incoming()) &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['whatsappNumber', 'supportEmail', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName',
+          'logoUrl',
+          'themeColor',
+          'defaultThemeMode',
+          'cardColumns',
+          'announcementText',
+          'showHeroSection',
+          'heroKicker',
+          'heroTitle',
+          'heroSubtitle',
+          'heroPrimaryCtaLabel',
+          'heroSecondaryCtaLabel',
+          'heroImageUrl',
+          'appsSectionTitle',
+          'appsSectionSubtitle',
+          'showHowItWorksTab',
+          'howTitle',
+          'howSubtitle',
+          'howSteps',
+          'showFaqTab',
+          'faqTitle',
+          'faqSubtitle',
+          'faqs',
+          'supportTitle',
+          'supportSubtitle',
+          'whatsappNumber',
+          'supportEmail',
+          'footerText',
+          'updatedAt'
+        ]);
       allow delete: if false;
     }
 

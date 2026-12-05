@@ -20,22 +20,30 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
+  LayoutGrid,
   LogOut,
   MousePointerClick,
+  Palette,
   Plus,
-  Settings,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import type {
-  AppAccent,
-  AppCategory,
-  AppIconKey,
-  StoreApp,
-  StoreSettings,
+import {
+  DEFAULT_STORE_SETTINGS,
+  type AppAccent,
+  type AppIconKey,
+  type CardColumnsMode,
+  type FaqItem,
+  type HowStepItem,
+  type StoreApp,
+  type StoreSettings,
+  type StoreThemeColor,
+  type StoreThemeMode,
 } from '../types/store';
 import { isSafeHttpUrl, normalizeAppUrl } from '../utils/url';
 import { AppVisualBadge } from './AppVisualBadge';
@@ -45,8 +53,10 @@ interface AdminPanelProps {
   settings: StoreSettings;
 }
 
+type AdminSectionTab = 'apps' | 'design' | 'content';
+
 const ADMIN_EMAIL = 'rabbanyislam89@gmail.com';
-const CATEGORIES: AppCategory[] = ['এআই টুলস', 'চাকরির প্রস্তুতি', 'পিডিএফ ও নোট', 'ব্যবসা'];
+const PRESET_CATEGORIES = ['এআই টুলস', 'চাকরির প্রস্তুতি', 'পিডিএফ ও নোট', 'ব্যবসা'];
 const ACCENTS: { value: AppAccent; label: string; dot: string }[] = [
   { value: 'indigo', label: 'ইন্ডিগো', dot: 'bg-indigo-600' },
   { value: 'teal', label: 'টিল', dot: 'bg-teal-600' },
@@ -54,6 +64,14 @@ const ACCENTS: { value: AppAccent; label: string; dot: string }[] = [
   { value: 'amber', label: 'সোনালি', dot: 'bg-amber-600' },
   { value: 'rose', label: 'লালচে', dot: 'bg-rose-600' },
   { value: 'slate', label: 'স্লেট', dot: 'bg-slate-800' },
+];
+const THEME_COLORS: { value: StoreThemeColor; label: string; dot: string }[] = [
+  { value: 'indigo', label: 'ইন্ডিগো', dot: 'bg-indigo-600' },
+  { value: 'teal', label: 'টিল', dot: 'bg-teal-600' },
+  { value: 'emerald', label: 'সবুজ', dot: 'bg-emerald-600' },
+  { value: 'blue', label: 'নীল', dot: 'bg-blue-600' },
+  { value: 'rose', label: 'লালচে', dot: 'bg-rose-600' },
+  { value: 'slate', label: 'স্লেট', dot: 'bg-slate-900 dark:bg-slate-200' },
 ];
 const ICONS: { value: AppIconKey; label: string }[] = [
   { value: 'sparkles', label: 'এআই / স্মার্ট' },
@@ -71,15 +89,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
+  const [adminTab, setAdminTab] = useState<AdminSectionTab>('apps');
   const [apps, setApps] = useState<StoreApp[]>([]);
   const [clicksByApp, setClicksByApp] = useState<Record<string, number>>({});
   const [loadingApps, setLoadingApps] = useState(false);
 
+  // অ্যাপ ফর্ম স্টেট
   const [formOpen, setFormOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<StoreApp | null>(null);
   const [name, setName] = useState('');
   const [launchUrl, setLaunchUrl] = useState('https://www.');
-  const [category, setCategory] = useState<AppCategory>('এআই টুলস');
+  const [category, setCategory] = useState('এআই টুলস');
   const [badge, setBadge] = useState('লাইভ অ্যাপ');
   const [freeCreditNote, setFreeCreditNote] = useState('লগইন করলেই ফ্রি ক্রেডিট');
   const [tagline, setTagline] = useState('');
@@ -93,14 +113,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [whatsappInput, setWhatsappInput] = useState(settings.whatsappNumber);
-  const [emailInput, setEmailInput] = useState(settings.supportEmail);
+  // স্টোরফ্রন্ট ডিজাইন ও কনটেন্ট ড্রাফট স্টেট
+  const [draft, setDraft] = useState<StoreSettings>(settings);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
-    setWhatsappInput(settings.whatsappNumber);
-    setEmailInput(settings.supportEmail);
+    setDraft(settings);
   }, [settings]);
 
   useEffect(() => {
@@ -147,7 +166,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
           return {
             id: docSnap.id,
             name: String(d.name ?? ''),
-            category: (d.category as AppCategory) ?? 'এআই টুলস',
+            category: String(d.category ?? 'এআই টুলস'),
             badge: String(d.badge ?? 'লাইভ অ্যাপ'),
             tagline: String(d.tagline ?? ''),
             description: String(d.description ?? ''),
@@ -267,6 +286,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
 
   const openNewForm = () => {
     resetForm();
+    setAdminTab('apps');
     setFormOpen(true);
     setStatusMessage(null);
   };
@@ -297,6 +317,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
     setStatusMessage(null);
 
     const trimmedName = name.trim();
+    const trimmedCategory = category.trim() || 'এআই টুলস';
     const trimmedTagline = tagline.trim();
     const trimmedDesc =
       description.trim() ||
@@ -306,6 +327,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
 
     if (trimmedName.length < 2 || trimmedName.length > 100) {
       setFormError('অ্যাপের নাম ২ থেকে ১০০ অক্ষরের মধ্যে হতে হবে।');
+      return;
+    }
+    if (trimmedCategory.length < 2 || trimmedCategory.length > 50) {
+      setFormError('ক্যাটাগরি ২ থেকে ৫০ অক্ষরের মধ্যে হতে হবে।');
       return;
     }
     if (trimmedTagline.length < 4 || trimmedTagline.length > 220) {
@@ -341,7 +366,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
       if (editingApp) {
         await updateDoc(doc(db, 'apps', editingApp.id), {
           name: trimmedName,
-          category,
+          category: trimmedCategory,
           badge: trimmedBadge.slice(0, 40),
           tagline: trimmedTagline,
           description: trimmedDesc.slice(0, 2000),
@@ -358,7 +383,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
       } else {
         await addDoc(collection(db, 'apps'), {
           name: trimmedName,
-          category,
+          category: trimmedCategory,
           badge: trimmedBadge.slice(0, 40),
           tagline: trimmedTagline,
           description: trimmedDesc.slice(0, 2000),
@@ -408,23 +433,149 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
     }
   };
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
+  const handleSaveAllSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingSettings(true);
+    setSettingsError(null);
     setStatusMessage(null);
+
+    const brandName = draft.brandName.trim() || DEFAULT_STORE_SETTINGS.brandName;
+    const heroTitle = draft.heroTitle.trim() || DEFAULT_STORE_SETTINGS.heroTitle;
+    const appsSectionTitle =
+      draft.appsSectionTitle.trim() || DEFAULT_STORE_SETTINGS.appsSectionTitle;
+    const howTitle = draft.howTitle.trim() || DEFAULT_STORE_SETTINGS.howTitle;
+    const faqTitle = draft.faqTitle.trim() || DEFAULT_STORE_SETTINGS.faqTitle;
+    const supportTitle = draft.supportTitle.trim() || DEFAULT_STORE_SETTINGS.supportTitle;
+    const footerText = draft.footerText.trim() || DEFAULT_STORE_SETTINGS.footerText;
+
+    let normalizedLogo = '';
+    if (draft.logoUrl.trim().length > 0) {
+      const candidate = normalizeAppUrl(draft.logoUrl);
+      if (!isSafeHttpUrl(candidate) || candidate.length > 500) {
+        setSettingsError('লোগো ছবির লিংক অবশ্যই সঠিক http/https URL হতে হবে।');
+        return;
+      }
+      normalizedLogo = candidate;
+    }
+
+    let normalizedHeroImage = '';
+    if (draft.heroImageUrl.trim().length > 0) {
+      const candidate = normalizeAppUrl(draft.heroImageUrl);
+      if (!isSafeHttpUrl(candidate) || candidate.length > 500) {
+        setSettingsError('হিরো ব্যানার ছবির লিংক অবশ্যই সঠিক http/https URL হতে হবে।');
+        return;
+      }
+      normalizedHeroImage = candidate;
+    }
+
+    const cleanSteps: HowStepItem[] = draft.howSteps
+      .map((item) => ({
+        title: item.title.trim().slice(0, 120),
+        description: item.description.trim().slice(0, 400),
+      }))
+      .filter((item) => item.title.length > 0 && item.description.length > 0)
+      .slice(0, 6);
+
+    const cleanFaqs: FaqItem[] = draft.faqs
+      .map((item) => ({
+        q: item.q.trim().slice(0, 200),
+        a: item.a.trim().slice(0, 1000),
+      }))
+      .filter((item) => item.q.length > 0 && item.a.length > 0)
+      .slice(0, 12);
+
+    const payload: StoreSettings = {
+      brandName: brandName.slice(0, 60),
+      logoUrl: normalizedLogo,
+      themeColor: draft.themeColor,
+      defaultThemeMode: draft.defaultThemeMode,
+      cardColumns: draft.cardColumns,
+      announcementText: draft.announcementText.trim().slice(0, 180),
+      showHeroSection: draft.showHeroSection,
+      heroKicker: draft.heroKicker.trim().slice(0, 160),
+      heroTitle: heroTitle.slice(0, 160),
+      heroSubtitle: draft.heroSubtitle.trim().slice(0, 400),
+      heroPrimaryCtaLabel: draft.heroPrimaryCtaLabel.trim().slice(0, 60),
+      heroSecondaryCtaLabel: draft.heroSecondaryCtaLabel.trim().slice(0, 60),
+      heroImageUrl: normalizedHeroImage,
+      appsSectionTitle: appsSectionTitle.slice(0, 120),
+      appsSectionSubtitle: draft.appsSectionSubtitle.trim().slice(0, 220),
+      showHowItWorksTab: draft.showHowItWorksTab,
+      howTitle: howTitle.slice(0, 120),
+      howSubtitle: draft.howSubtitle.trim().slice(0, 300),
+      howSteps: cleanSteps,
+      showFaqTab: draft.showFaqTab,
+      faqTitle: faqTitle.slice(0, 120),
+      faqSubtitle: draft.faqSubtitle.trim().slice(0, 220),
+      faqs: cleanFaqs,
+      supportTitle: supportTitle.slice(0, 120),
+      supportSubtitle: draft.supportSubtitle.trim().slice(0, 220),
+      whatsappNumber: draft.whatsappNumber.trim().slice(0, 30),
+      supportEmail: draft.supportEmail.trim().slice(0, 120),
+      footerText: footerText.slice(0, 160),
+    };
+
+    setSavingSettings(true);
     try {
       await setDoc(doc(db, 'settings', 'storefront'), {
-        whatsappNumber: whatsappInput.trim().slice(0, 30),
-        supportEmail: emailInput.trim().slice(0, 120),
+        ...payload,
         updatedAt: serverTimestamp(),
       });
-      setSettingsOpen(false);
-      setStatusMessage('সাপোর্ট ও হোয়াটসঅ্যাপ তথ্য সংরক্ষণ করা হয়েছে।');
+      setStatusMessage('দোকানের ডিজাইন, লেখা ও সব সেটিংস লাইভে আপডেট হয়ে গেছে!');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/storefront');
     } finally {
       setSavingSettings(false);
     }
+  };
+
+  const updateStep = (index: number, field: keyof HowStepItem, value: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      howSteps: prev.howSteps.map((step, i) => (i === index ? { ...step, [field]: value } : step)),
+    }));
+  };
+
+  const addStep = () => {
+    if (draft.howSteps.length >= 6) return;
+    setDraft((prev) => ({
+      ...prev,
+      howSteps: [
+        ...prev.howSteps,
+        {
+          title: `${prev.howSteps.length + 1}. নতুন ধাপ`,
+          description: 'এই ধাপে ব্যবহারকারী কী করবেন তা লিখুন।',
+        },
+      ],
+    }));
+  };
+
+  const removeStep = (index: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      howSteps: prev.howSteps.filter((_, i) => i !== index),
+    }));
+  };
+
+  const updateFaq = (index: number, field: keyof FaqItem, value: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      faqs: prev.faqs.map((faq, i) => (i === index ? { ...faq, [field]: value } : faq)),
+    }));
+  };
+
+  const addFaq = () => {
+    if (draft.faqs.length >= 12) return;
+    setDraft((prev) => ({
+      ...prev,
+      faqs: [...prev.faqs, { q: 'নতুন প্রশ্ন লিখুন', a: 'এখানে প্রশ্নের উত্তর লিখুন।' }],
+    }));
+  };
+
+  const removeFaq = (index: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      faqs: prev.faqs.filter((_, i) => i !== index),
+    }));
   };
 
   if (!authReady) {
@@ -435,7 +586,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
     );
   }
 
-  /* লগইন না করা থাকলে গুগল সাইন-ইন কার্ড */
   if (!user) {
     return (
       <div className="mx-auto max-w-md space-y-4">
@@ -482,7 +632,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
     );
   }
 
-  /* অন্য কোনো গুগল অ্যাকাউন্ট দিয়ে ঢুকলে এক্সেস ব্লক মেসেজ */
   if (!isAdminUser) {
     return (
       <div className="mx-auto max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 space-y-4">
@@ -528,7 +677,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
             <span>পাবলিক দোকান দেখুন</span>
           </button>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-            Easysolve এডমিন ড্যাশবোর্ড
+            {draft.brandName || 'Easysolve'} এডমিন স্টুডিও
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             লগইন করা আছে: {user.email}
@@ -539,7 +688,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
           <button
             type="button"
             onClick={openNewForm}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 whitespace-nowrap cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন অ্যাপ যোগ</span>
@@ -547,17 +696,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
 
           <button
             type="button"
-            onClick={() => setSettingsOpen((prev) => !prev)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <Settings className="h-4 w-4" />
-            <span>সাপোর্ট সেটিংস</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => signOut(auth)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
             <span>লগআউট</span>
@@ -589,6 +729,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
         </div>
       </div>
 
+      {/* এডমিন সেকশন ট্যাব বার */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5">
+        <button
+          type="button"
+          onClick={() => setAdminTab('apps')}
+          className={`flex-1 min-w-[140px] min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            adminTab === 'apps'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4 shrink-0" />
+          <span>অ্যাপ সমূহ ({apps.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('design')}
+          className={`flex-1 min-w-[140px] min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            adminTab === 'design'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Palette className="h-4 w-4 shrink-0" />
+          <span>ডিজাইন, ব্র্যান্ড ও হিরো</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('content')}
+          className={`flex-1 min-w-[140px] min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            adminTab === 'content'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <FileText className="h-4 w-4 shrink-0" />
+          <span>নিয়ম, প্রশ্নোত্তর ও সাপোর্ট</span>
+        </button>
+      </div>
+
       {statusMessage && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/50 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-200">
           <Check className="h-4 w-4 shrink-0" />
@@ -596,215 +778,577 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
         </div>
       )}
 
-      {/* সাপোর্ট সেটিংস প্যানেল */}
-      {settingsOpen && (
-        <form
-          onSubmit={handleSaveSettings}
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
-        >
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            হোয়াটসঅ্যাপ ও সাপোর্ট যোগাযোগের তথ্য
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="settings-wa"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-              >
-                হোয়াটসঅ্যাপ নম্বর (দেশের কোড সহ, যেমন: 8801700000000)
-              </label>
-              <input
-                id="settings-wa"
-                type="text"
-                value={whatsappInput}
-                onChange={(e) => setWhatsappInput(e.target.value)}
-                placeholder="8801700000000"
-                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
-              />
+      {/* ট্যাব ১: অ্যাপ ম্যানেজার */}
+      {adminTab === 'apps' && (
+        <div className="space-y-6">
+          {formOpen && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {editingApp ? 'অ্যাপের তথ্য সম্পাদনা' : 'নতুন অ্যাপ যোগ করুন'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormOpen(false);
+                    resetForm();
+                  }}
+                  aria-label="বন্ধ করুন"
+                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveApp} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="admin-app-name"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      অ্যাপের নাম *
+                    </label>
+                    <input
+                      id="admin-app-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="যেমন: Easysolve"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-app-url"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      অ্যাপের ওয়েব লিংক *
+                    </label>
+                    <input
+                      id="admin-app-url"
+                      type="text"
+                      required
+                      value={launchUrl}
+                      onChange={(e) => setLaunchUrl(e.target.value)}
+                      placeholder="https://www.easysolve.space"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label
+                      htmlFor="admin-app-cat"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      ক্যাটাগরি (ইচ্ছামতো নতুনও লিখতে পারবেন)
+                    </label>
+                    <input
+                      id="admin-app-cat"
+                      list="preset-app-categories"
+                      type="text"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      placeholder="যেমন: এআই টুলস"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                    <datalist id="preset-app-categories">
+                      {PRESET_CATEGORIES.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-app-badge"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      ব্যাজ লেবেল
+                    </label>
+                    <input
+                      id="admin-app-badge"
+                      type="text"
+                      value={badge}
+                      onChange={(e) => setBadge(e.target.value)}
+                      placeholder="লাইভ অ্যাপ / নতুন"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-app-icon"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      আইকনের ধরন
+                    </label>
+                    <select
+                      id="admin-app-icon"
+                      value={iconKey}
+                      onChange={(e) => setIconKey(e.target.value as AppIconKey)}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    >
+                      {ICONS.map((ic) => (
+                        <option key={ic.value} value={ic.value}>
+                          {ic.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="admin-app-credit"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      ফ্রি ক্রেডিট তথ্য
+                    </label>
+                    <input
+                      id="admin-app-credit"
+                      type="text"
+                      value={freeCreditNote}
+                      onChange={(e) => setFreeCreditNote(e.target.value)}
+                      placeholder="যেমন: লগইন করলেই ৫০ ক্রেডিট ফ্রি"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-app-ss"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      স্ক্রিনশট / ছবির লিংক (ঐচ্ছিক)
+                    </label>
+                    <input
+                      id="admin-app-ss"
+                      type="text"
+                      value={screenshotUrl}
+                      onChange={(e) => setScreenshotUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-app-tagline"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  >
+                    সংক্ষিপ্ত পরিচিতি (১ লাইন) *
+                  </label>
+                  <input
+                    id="admin-app-tagline"
+                    type="text"
+                    required
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                    placeholder="অ্যাপটি কী কাজ করে তা এক লাইনে লিখুন"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-app-desc"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  >
+                    বিস্তারিত বর্ণনা (লগইনে ফ্রি ক্রেডিট ও ব্যবহারের নিয়ম এখানে লিখুন)
+                  </label>
+                  <textarea
+                    id="admin-app-desc"
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="অ্যাপে লগইন করলে কত ক্রেডিট ফ্রি পাবেন এবং কীভাবে ব্যবহার করবেন..."
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-app-features"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  >
+                    মূল সুবিধাসমূহ (প্রতি লাইনে ১টি সুবিধা লিখুন, সর্বোচ্চ ৮টি)
+                  </label>
+                  <textarea
+                    id="admin-app-features"
+                    rows={3}
+                    value={featuresText}
+                    onChange={(e) => setFeaturesText(e.target.value)}
+                    placeholder={'লগইন করলেই ফ্রি ক্রেডিট\nবাংলায় দ্রুত এআই সমাধান'}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                  <div className="flex flex-wrap gap-2">
+                    {ACCENTS.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => setAccent(item.value)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                          accent === item.value
+                            ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span className={`h-3 w-3 rounded-full ${item.dot}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={published}
+                      onChange={(e) => setPublished(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>দোকানে প্রকাশ রাখুন</span>
+                  </label>
+                </div>
+
+                {formError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+                    {formError}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="min-h-[46px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+                  >
+                    {saving ? 'সেভ হচ্ছে...' : editingApp ? 'পরিবর্তন সেভ করুন' : 'ডাটাবেজে যোগ করুন'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormOpen(false);
+                      resetForm();
+                    }}
+                    className="min-h-[46px] rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    বাতিল
+                  </button>
+                </div>
+              </form>
             </div>
-            <div>
-              <label
-                htmlFor="settings-email"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-              >
-                সাপোর্ট ইমেইল
-              </label>
-              <input
-                id="settings-email"
-                type="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="support@easysolve.space"
-                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
-              />
+          )}
+
+          {/* অ্যাপ তালিকা */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-between gap-4">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Firebase-এ সংরক্ষিত অ্যাপসমূহ
+              </h2>
+              {apps.length === 0 && !loadingApps && (
+                <button
+                  type="button"
+                  onClick={handleSeedDefaultApp}
+                  disabled={saving}
+                  className="min-h-[38px] rounded-xl bg-teal-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
+                >
+                  www.easysolve.space যুক্ত করুন
+                </button>
+              )}
             </div>
+
+            {loadingApps ? (
+              <div className="p-8 text-center text-sm text-slate-500">তালিকা লোড হচ্ছে...</div>
+            ) : apps.length === 0 ? (
+              <div className="p-10 text-center space-y-3">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
+                  ডাটাবেজে এখনো কোনো অ্যাপ সেভ করা হয়নি। উপরের বাটনে ক্লিক করে আপনার প্রথম অ্যাপটি যুক্ত করুন।
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {apps.map((app) => (
+                  <div
+                    key={app.id}
+                    className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-6 py-5"
+                  >
+                    <div className="flex items-start gap-4 min-w-0">
+                      <AppVisualBadge iconKey={app.iconKey} accent={app.accent} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="text-base font-bold text-slate-900 dark:text-white">
+                            {app.name}
+                          </span>
+                          <span>· {app.category}</span>
+                          <span>· {app.published ? 'লাইভ' : 'লুকানো'}</span>
+                          <span className="inline-flex items-center gap-1 text-teal-600 dark:text-teal-400 font-semibold tabular-nums">
+                            <MousePointerClick className="h-3.5 w-3.5" />
+                            {clicksByApp[app.id] ?? 0} ক্লিক
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 truncate">
+                          {app.tagline}
+                        </p>
+                        <a
+                          href={app.launchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline break-all"
+                        >
+                          <span>{app.launchUrl}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(app)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        <span>সম্পাদনা</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePublished(app)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        {app.published ? (
+                          <>
+                            <EyeOff className="h-3.5 w-3.5" />
+                            <span>লুকান</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>প্রকাশ করুন</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteApp(app.id)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>মুছুন</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="min-h-[42px] rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-            >
-              {savingSettings ? 'সেভ হচ্ছে...' : 'সেটিংস সেভ করুন'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
-            >
-              বন্ধ
-            </button>
-          </div>
-        </form>
+        </div>
       )}
 
-      {/* অ্যাপ যোগ বা সম্পাদনার ফর্ম */}
-      {formOpen && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-sm">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {editingApp ? 'অ্যাপের তথ্য সম্পাদনা' : 'নতুন অ্যাপ যোগ করুন'}
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setFormOpen(false);
-                resetForm();
-              }}
-              aria-label="বন্ধ করুন"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+      {/* ট্যাব ২: ডিজাইন, ব্র্যান্ড ও হিরো কাস্টমাইজেশন */}
+      {adminTab === 'design' && (
+        <form onSubmit={handleSaveAllSettings} className="space-y-6">
+          {/* ব্র্যান্ডিং ও থিম রঙ */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                ব্র্যান্ড, লোগো ও রঙের থিম
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                এখান থেকে দোকানের নাম, লোগো, মূল রঙ এবং কার্ডের লেআউট যেকোনো সময় বদলাতে পারবেন।
+              </p>
+            </div>
 
-          <form onSubmit={handleSaveApp} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
-                  htmlFor="admin-app-name"
+                  htmlFor="ds-brand"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  অ্যাপের নাম *
+                  দোকানের নাম *
                 </label>
                 <input
-                  id="admin-app-name"
+                  id="ds-brand"
                   type="text"
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="যেমন: Easysolve"
+                  value={draft.brandName}
+                  onChange={(e) => setDraft({ ...draft, brandName: e.target.value })}
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
                 <label
-                  htmlFor="admin-app-url"
+                  htmlFor="ds-logo"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  অ্যাপের ওয়েব লিংক *
+                  লোগো ছবির লিংক (ঐচ্ছিক, https://...)
                 </label>
                 <input
-                  id="admin-app-url"
+                  id="ds-logo"
                   type="text"
-                  required
-                  value={launchUrl}
-                  onChange={(e) => setLaunchUrl(e.target.value)}
-                  placeholder="https://www.easysolve.space"
+                  value={draft.logoUrl}
+                  onChange={(e) => setDraft({ ...draft, logoUrl: e.target.value })}
+                  placeholder="খালি রাখলে শুধু নাম দেখাবে"
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                দোকানের মূল রঙ (থিম কালার)
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {THEME_COLORS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, themeColor: item.value })}
+                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                      draft.themeColor === item.value
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <span className={`h-3.5 w-3.5 rounded-full ${item.dot}`} />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label
-                  htmlFor="admin-app-cat"
+                  htmlFor="ds-mode"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  ক্যাটাগরি
+                  ডিফল্ট লাইট/ডার্ক মোড
                 </label>
                 <select
-                  id="admin-app-cat"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as AppCategory)}
+                  id="ds-mode"
+                  value={draft.defaultThemeMode}
+                  onChange={(e) =>
+                    setDraft({ ...draft, defaultThemeMode: e.target.value as StoreThemeMode })
+                  }
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  <option value="system">ভিজিটরের ডিভাইস অনুযায়ী</option>
+                  <option value="light">সবসময় লাইট মোড</option>
+                  <option value="dark">সবসময় ডার্ক মোড</option>
                 </select>
               </div>
+
               <div>
                 <label
-                  htmlFor="admin-app-badge"
+                  htmlFor="ds-cols"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  ব্যাজ লেবেল
+                  ডেস্কটপে অ্যাপ কার্ড গ্রিড
+                </label>
+                <select
+                  id="ds-cols"
+                  value={draft.cardColumns}
+                  onChange={(e) =>
+                    setDraft({ ...draft, cardColumns: e.target.value as CardColumnsMode })
+                  }
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  <option value="auto">অটো (১টি হলে বড় কার্ড)</option>
+                  <option value="2">২ কলাম গ্রিড</option>
+                  <option value="3">৩ কলাম গ্রিড</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ds-announce"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  উপরের স্লিম নোটিশ বার (ঐচ্ছিক)
                 </label>
                 <input
-                  id="admin-app-badge"
+                  id="ds-announce"
                   type="text"
-                  value={badge}
-                  onChange={(e) => setBadge(e.target.value)}
-                  placeholder="লাইভ অ্যাপ / নতুন"
+                  value={draft.announcementText}
+                  onChange={(e) => setDraft({ ...draft, announcementText: e.target.value })}
+                  placeholder="খালি রাখলে দেখাবে না"
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
-              <div>
-                <label
-                  htmlFor="admin-app-icon"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-                >
-                  আইকনের ধরন
-                </label>
-                <select
-                  id="admin-app-icon"
-                  value={iconKey}
-                  onChange={(e) => setIconKey(e.target.value as AppIconKey)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
-                >
-                  {ICONS.map((ic) => (
-                    <option key={ic.value} value={ic.value}>
-                      {ic.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
+
+            <div className="flex flex-wrap gap-5 pt-1">
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.showHeroSection}
+                  onChange={(e) => setDraft({ ...draft, showHeroSection: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>হিরো ব্যানার দেখাও</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.showHowItWorksTab}
+                  onChange={(e) => setDraft({ ...draft, showHowItWorksTab: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>&quot;কীভাবে চলে&quot; ট্যাব দেখাও</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.showFaqTab}
+                  onChange={(e) => setDraft({ ...draft, showFaqTab: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>&quot;প্রশ্নোত্তর&quot; ট্যাব দেখাও</span>
+              </label>
+            </div>
+          </div>
+
+          {/* হিরো ও তালিকা শিরোনাম */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              হিরো সেকশন ও অ্যাপ তালিকার লেখা
+            </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
-                  htmlFor="admin-app-credit"
+                  htmlFor="ds-kicker"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  ফ্রি ক্রেডিট তথ্য
+                  হিরোর উপরের ছোট লাইন
                 </label>
                 <input
-                  id="admin-app-credit"
+                  id="ds-kicker"
                   type="text"
-                  value={freeCreditNote}
-                  onChange={(e) => setFreeCreditNote(e.target.value)}
-                  placeholder="যেমন: লগইন করলেই ৫০ ক্রেডিট ফ্রি"
+                  value={draft.heroKicker}
+                  onChange={(e) => setDraft({ ...draft, heroKicker: e.target.value })}
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
                 <label
-                  htmlFor="admin-app-ss"
+                  htmlFor="ds-hero-img"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  স্ক্রিনশট / ছবির লিংক (ঐচ্ছিক)
+                  হিরো ব্যানার ছবির লিংক (ঐচ্ছিক, https://...)
                 </label>
                 <input
-                  id="admin-app-ss"
+                  id="ds-hero-img"
                   type="text"
-                  value={screenshotUrl}
-                  onChange={(e) => setScreenshotUrl(e.target.value)}
-                  placeholder="https://..."
+                  value={draft.heroImageUrl}
+                  onChange={(e) => setDraft({ ...draft, heroImageUrl: e.target.value })}
+                  placeholder="দিলে হিরোর ডানে ছবি দেখাবে"
                   className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
@@ -812,217 +1356,415 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToStore, settings 
 
             <div>
               <label
-                htmlFor="admin-app-tagline"
+                htmlFor="ds-hero-title"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                সংক্ষিপ্ত পরিচিতি (১ লাইন) *
+                হিরো বড় শিরোনাম *
               </label>
               <input
-                id="admin-app-tagline"
+                id="ds-hero-title"
                 type="text"
                 required
-                value={tagline}
-                onChange={(e) => setTagline(e.target.value)}
-                placeholder="অ্যাপটি কী কাজ করে তা এক লাইনে লিখুন"
+                value={draft.heroTitle}
+                onChange={(e) => setDraft({ ...draft, heroTitle: e.target.value })}
                 className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
               <label
-                htmlFor="admin-app-desc"
+                htmlFor="ds-hero-sub"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                বিস্তারিত বর্ণনা (লগইনে ফ্রি ক্রেডিট ও ব্যবহারের নিয়ম এখানে লিখুন)
+                হিরো বিবরণ
               </label>
               <textarea
-                id="admin-app-desc"
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="অ্যাপে লগইন করলে কত ক্রেডিট ফ্রি পাবেন এবং কীভাবে ব্যবহার করবেন..."
+                id="ds-hero-sub"
+                rows={2}
+                value={draft.heroSubtitle}
+                onChange={(e) => setDraft({ ...draft, heroSubtitle: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="ds-cta1"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  প্রথম বাটনের লেখা (খালি রাখলে অটো অ্যাপের নাম দেখাবে)
+                </label>
+                <input
+                  id="ds-cta1"
+                  type="text"
+                  value={draft.heroPrimaryCtaLabel}
+                  onChange={(e) => setDraft({ ...draft, heroPrimaryCtaLabel: e.target.value })}
+                  placeholder="যেমন: এখনই শুরু করুন"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ds-cta2"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  দ্বিতীয় বাটনের লেখা
+                </label>
+                <input
+                  id="ds-cta2"
+                  type="text"
+                  value={draft.heroSecondaryCtaLabel}
+                  onChange={(e) => setDraft({ ...draft, heroSecondaryCtaLabel: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <label
+                  htmlFor="ds-list-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  অ্যাপ তালিকার শিরোনাম *
+                </label>
+                <input
+                  id="ds-list-title"
+                  type="text"
+                  required
+                  value={draft.appsSectionTitle}
+                  onChange={(e) => setDraft({ ...draft, appsSectionTitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ds-list-sub"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  অ্যাপ তালিকার উপ-শিরোনাম
+                </label>
+                <input
+                  id="ds-list-sub"
+                  type="text"
+                  value={draft.appsSectionSubtitle}
+                  onChange={(e) => setDraft({ ...draft, appsSectionSubtitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          </div>
+
+          {settingsError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+              {settingsError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="min-h-[46px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+            >
+              {savingSettings ? 'সেভ হচ্ছে...' : 'ডিজাইন ও লেখা লাইভে সেভ করুন'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft(DEFAULT_STORE_SETTINGS)}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>ডিফল্টে ফেরত আনুন</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ট্যাব ৩: নিয়ম, প্রশ্নোত্তর, সাপোর্ট ও ফুটার */}
+      {adminTab === 'content' && (
+        <form onSubmit={handleSaveAllSettings} className="space-y-6">
+          {/* কীভাবে চলে এডিটর */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                &quot;কীভাবে চলে&quot; সেকশন
+              </h2>
+              {draft.howSteps.length < 6 && (
+                <button
+                  type="button"
+                  onClick={addStep}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>ধাপ যোগ</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="ct-how-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  সেকশনের শিরোনাম *
+                </label>
+                <input
+                  id="ct-how-title"
+                  type="text"
+                  required
+                  value={draft.howTitle}
+                  onChange={(e) => setDraft({ ...draft, howTitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ct-how-sub"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  সেকশনের বিবরণ
+                </label>
+                <input
+                  id="ct-how-sub"
+                  type="text"
+                  value={draft.howSubtitle}
+                  onChange={(e) => setDraft({ ...draft, howSubtitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {draft.howSteps.map((step, index) => (
+                <div
+                  key={index}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-500">ধাপ #{index + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeStep(index)}
+                      className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      মুছুন
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={step.title}
+                    onChange={(e) => updateStep(index, 'title', e.target.value)}
+                    placeholder="ধাপের শিরোনাম"
+                    className="w-full min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                  <textarea
+                    rows={2}
+                    value={step.description}
+                    onChange={(e) => updateStep(index, 'description', e.target.value)}
+                    placeholder="ধাপের বিবরণ"
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* প্রশ্নোত্তর (FAQ) এডিটর */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                প্রশ্নোত্তর (FAQ)
+              </h2>
+              {draft.faqs.length < 12 && (
+                <button
+                  type="button"
+                  onClick={addFaq}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>প্রশ্ন যোগ</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="ct-faq-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  FAQ শিরোনাম *
+                </label>
+                <input
+                  id="ct-faq-title"
+                  type="text"
+                  required
+                  value={draft.faqTitle}
+                  onChange={(e) => setDraft({ ...draft, faqTitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ct-faq-sub"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  FAQ বিবরণ
+                </label>
+                <input
+                  id="ct-faq-sub"
+                  type="text"
+                  value={draft.faqSubtitle}
+                  onChange={(e) => setDraft({ ...draft, faqSubtitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {draft.faqs.map((faq, index) => (
+                <div
+                  key={index}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-500">প্রশ্ন #{index + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeFaq(index)}
+                      className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      মুছুন
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={faq.q}
+                    onChange={(e) => updateFaq(index, 'q', e.target.value)}
+                    placeholder="প্রশ্ন"
+                    className="w-full min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                  <textarea
+                    rows={2}
+                    value={faq.a}
+                    onChange={(e) => updateFaq(index, 'a', e.target.value)}
+                    placeholder="উত্তর"
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* সাপোর্ট ও ফুটার */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              সাপোর্ট যোগাযোগ ও ফুটার
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="ct-sup-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  সাপোর্ট বক্স শিরোনাম *
+                </label>
+                <input
+                  id="ct-sup-title"
+                  type="text"
+                  required
+                  value={draft.supportTitle}
+                  onChange={(e) => setDraft({ ...draft, supportTitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ct-sup-sub"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  সাপোর্ট বক্স বিবরণ
+                </label>
+                <input
+                  id="ct-sup-sub"
+                  type="text"
+                  value={draft.supportSubtitle}
+                  onChange={(e) => setDraft({ ...draft, supportSubtitle: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ct-wa"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  হোয়াটসঅ্যাপ নম্বর (দেশের কোড সহ, যেমন: 8801700000000)
+                </label>
+                <input
+                  id="ct-wa"
+                  type="text"
+                  value={draft.whatsappNumber}
+                  onChange={(e) => setDraft({ ...draft, whatsappNumber: e.target.value })}
+                  placeholder="8801700000000"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ct-email"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  সাপোর্ট ইমেইল
+                </label>
+                <input
+                  id="ct-email"
+                  type="email"
+                  value={draft.supportEmail}
+                  onChange={(e) => setDraft({ ...draft, supportEmail: e.target.value })}
+                  placeholder="support@easysolve.space"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
             </div>
 
             <div>
               <label
-                htmlFor="admin-app-features"
+                htmlFor="ct-footer"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                মূল সুবিধাসমূহ (প্রতি লাইনে ১টি সুবিধা লিখুন, সর্বোচ্চ ৮টি)
+                ফুটার কপিরাইট লেখা *
               </label>
-              <textarea
-                id="admin-app-features"
-                rows={3}
-                value={featuresText}
-                onChange={(e) => setFeaturesText(e.target.value)}
-                placeholder={'লগইন করলেই ফ্রি ক্রেডিট\nবাংলায় দ্রুত এআই সমাধান'}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              <input
+                id="ct-footer"
+                type="text"
+                required
+                value={draft.footerText}
+                onChange={(e) => setDraft({ ...draft, footerText: e.target.value })}
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-              <div className="flex flex-wrap gap-2">
-                {ACCENTS.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => setAccent(item.value)}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold cursor-pointer ${
-                      accent === item.value
-                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <span className={`h-3 w-3 rounded-full ${item.dot}`} />
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={published}
-                  onChange={(e) => setPublished(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                />
-                <span>দোকানে প্রকাশ রাখুন</span>
-              </label>
+          {settingsError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+              {settingsError}
             </div>
-
-            {formError && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
-                {formError}
-              </div>
-            )}
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[46px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? 'সেভ হচ্ছে...' : editingApp ? 'পরিবর্তন সেভ করুন' : 'ডাটাবেজে যোগ করুন'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormOpen(false);
-                  resetForm();
-                }}
-                className="min-h-[46px] rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                বাতিল
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* অ্যাপ তালিকা ও ক্লিক পরিসংখ্যান */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-between gap-4">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Firebase-এ সংরক্ষিত অ্যাপসমূহ
-          </h2>
-          {apps.length === 0 && !loadingApps && (
-            <button
-              type="button"
-              onClick={handleSeedDefaultApp}
-              disabled={saving}
-              className="min-h-[38px] rounded-xl bg-teal-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
-            >
-              www.easysolve.space যুক্ত করুন
-            </button>
           )}
-        </div>
 
-        {loadingApps ? (
-          <div className="p-8 text-center text-sm text-slate-500">তালিকা লোড হচ্ছে...</div>
-        ) : apps.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              ডাটাবেজে এখনো কোনো অ্যাপ সেভ করা হয়নি। উপরের বাটনে ক্লিক করে আপনার প্রথম অ্যাপটি যুক্ত করুন।
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="min-h-[46px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+            >
+              {savingSettings ? 'সেভ হচ্ছে...' : 'সব কনটেন্ট ও সাপোর্ট সেভ করুন'}
+            </button>
           </div>
-        ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {apps.map((app) => (
-              <div
-                key={app.id}
-                className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-6 py-5"
-              >
-                <div className="flex items-start gap-4 min-w-0">
-                  <AppVisualBadge iconKey={app.iconKey} accent={app.accent} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="text-base font-bold text-slate-900 dark:text-white">
-                        {app.name}
-                      </span>
-                      <span>· {app.category}</span>
-                      <span>· {app.published ? 'লাইভ' : 'লুকানো'}</span>
-                      <span className="inline-flex items-center gap-1 text-teal-600 dark:text-teal-400 font-semibold tabular-nums">
-                        <MousePointerClick className="h-3.5 w-3.5" />
-                        {clicksByApp[app.id] ?? 0} ক্লিক
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 truncate">
-                      {app.tagline}
-                    </p>
-                    <a
-                      href={app.launchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline break-all"
-                    >
-                      <span>{app.launchUrl}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditForm(app)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    <span>সম্পাদনা</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePublished(app)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    {app.published ? (
-                      <>
-                        <EyeOff className="h-3.5 w-3.5" />
-                        <span>লুকান</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>প্রকাশ করুন</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteApp(app.id)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>মুছুন</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        </form>
+      )}
     </div>
   );
 };

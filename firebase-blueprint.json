@@ -2,7 +2,7 @@
   "entities": {
     "StoreApp": {
       "title": "StoreApp",
-      "description": "A digital app or AI service listed in the Easysolve storefront.",
+      "description": "A digital app or AI service listed in the storefront.",
       "type": "object",
       "properties": {
         "name": {
@@ -13,8 +13,9 @@
         },
         "category": {
           "type": "string",
-          "enum": ["এআই টুলস", "চাকরির প্রস্তুতি", "পিডিএফ ও নোট", "ব্যবসা"],
-          "description": "App category."
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "App category label."
         },
         "badge": {
           "type": "string",
@@ -128,26 +129,70 @@
     },
     "StoreSettings": {
       "title": "StoreSettings",
-      "description": "Public storefront support contact settings managed by admin.",
+      "description": "Complete storefront branding, theme, layout, copy, FAQ, and support settings managed by admin.",
       "type": "object",
       "properties": {
-        "whatsappNumber": {
-          "type": "string",
-          "maxLength": 30,
-          "description": "WhatsApp support number."
-        },
-        "supportEmail": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Support email address."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server last update timestamp."
-        }
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "logoUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https?://.+)$" },
+        "themeColor": { "type": "string", "enum": ["indigo", "teal", "emerald", "blue", "rose", "slate"] },
+        "defaultThemeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "cardColumns": { "type": "string", "enum": ["auto", "2", "3"] },
+        "announcementText": { "type": "string", "maxLength": 180 },
+        "showHeroSection": { "type": "boolean" },
+        "heroKicker": { "type": "string", "maxLength": 160 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "heroPrimaryCtaLabel": { "type": "string", "maxLength": 60 },
+        "heroSecondaryCtaLabel": { "type": "string", "maxLength": 60 },
+        "heroImageUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https?://.+)$" },
+        "appsSectionTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "appsSectionSubtitle": { "type": "string", "maxLength": 220 },
+        "showHowItWorksTab": { "type": "boolean" },
+        "howTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "howSubtitle": { "type": "string", "maxLength": 300 },
+        "howSteps": { "type": "array" },
+        "showFaqTab": { "type": "boolean" },
+        "faqTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "faqSubtitle": { "type": "string", "maxLength": 220 },
+        "faqs": { "type": "array" },
+        "supportTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supportSubtitle": { "type": "string", "maxLength": 220 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "supportEmail": { "type": "string", "maxLength": 120 },
+        "footerText": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["whatsappNumber", "supportEmail", "updatedAt"]
+      "required": [
+        "brandName",
+        "logoUrl",
+        "themeColor",
+        "defaultThemeMode",
+        "cardColumns",
+        "announcementText",
+        "showHeroSection",
+        "heroKicker",
+        "heroTitle",
+        "heroSubtitle",
+        "heroPrimaryCtaLabel",
+        "heroSecondaryCtaLabel",
+        "heroImageUrl",
+        "appsSectionTitle",
+        "appsSectionSubtitle",
+        "showHowItWorksTab",
+        "howTitle",
+        "howSubtitle",
+        "howSteps",
+        "showFaqTab",
+        "faqTitle",
+        "faqSubtitle",
+        "faqs",
+        "supportTitle",
+        "supportSubtitle",
+        "whatsappNumber",
+        "supportEmail",
+        "footerText",
+        "updatedAt"
+      ]
     },
     "AdminUser": {
       "title": "AdminUser",
@@ -173,7 +218,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Public storefront support settings document (storefront)."
+      "description": "Public storefront customization and support settings document (storefront)."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

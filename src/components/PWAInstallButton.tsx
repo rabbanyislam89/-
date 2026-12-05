@@ -1,14 +1,23 @@
 import React, { useState } from 'react';
 import { Download, Share, PlusSquare, CheckCircle2, X, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import type { StoreThemeColor } from '../types/store';
+import { THEME_STYLES } from '../utils/theme';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
+  brandName?: string;
+  themeColor?: StoreThemeColor;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  compact = false,
+  brandName = 'Easysolve',
+  themeColor = 'indigo',
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const tokens = THEME_STYLES[themeColor] ?? THEME_STYLES.indigo;
 
   if (isInstalled) {
     return null;
@@ -27,9 +36,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
       <button
         type="button"
         onClick={handleInstallClick}
-        className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer ${
-          compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2'
-        }`}
+        className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer ${
+          tokens.primaryButton
+        } ${compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2'}`}
       >
         <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>{compact ? 'ইনস্টল' : 'অ্যাপ ইনস্টল'}</span>
@@ -49,12 +58,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700 sm:hidden" />
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tokens.softIconBg}`}
+                >
                   <Smartphone className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    হোম স্ক্রিনে Easysolve যোগ করুন
+                    হোম স্ক্রিনে {brandName} যোগ করুন
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     সরাসরি মোবাইল অ্যাপের মতো খুলতে পারবেন
@@ -75,18 +86,18 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
               {isIOS ? (
                 <div className="space-y-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 border border-slate-200 dark:border-slate-800">
                   <div className="flex items-start gap-2.5">
-                    <Share className="h-4 w-4 mt-0.5 text-indigo-600 shrink-0" />
+                    <Share className={`h-4 w-4 mt-0.5 shrink-0 ${tokens.kickerText}`} />
                     <span>১. নিচের Safari টুলবার থেকে <strong>Share</strong> বাটনে ট্যাপ করুন।</span>
                   </div>
                   <div className="flex items-start gap-2.5">
-                    <PlusSquare className="h-4 w-4 mt-0.5 text-indigo-600 shrink-0" />
+                    <PlusSquare className={`h-4 w-4 mt-0.5 shrink-0 ${tokens.kickerText}`} />
                     <span>২. <strong>Add to Home Screen</strong> নির্বাচন করুন।</span>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 border border-slate-200 dark:border-slate-800">
                   <div className="flex items-start gap-2.5">
-                    <CheckCircle2 className="h-4 w-4 mt-0.5 text-indigo-600 shrink-0" />
+                    <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${tokens.kickerText}`} />
                     <span>
                       ব্রাউজারের সরাসরি ট্যাবে ওপেন করে মেনু (<strong>⋮</strong>) থেকে{' '}
                       <strong>Install app / Add to Home screen</strong> চাপুন।
@@ -99,7 +110,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="mt-5 w-full min-h-[44px] rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+              className={`mt-5 w-full min-h-[44px] rounded-xl py-2.5 text-sm font-semibold cursor-pointer ${tokens.primaryButton}`}
             >
               বুঝেছি
             </button>

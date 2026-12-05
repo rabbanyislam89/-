@@ -23,25 +23,29 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Target,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import type { AppAccent, AppCategory, AppIconKey, StoreApp, StoreSettings } from './types/store';
+import {
+  DEFAULT_STORE_SETTINGS,
+  mergeStoreSettings,
+  type AppAccent,
+  type AppIconKey,
+  type StoreApp,
+  type StoreSettings,
+} from './types/store';
+import { THEME_STYLES } from './utils/theme';
 import { isSafeHttpUrl } from './utils/url';
 import { AppVisualBadge } from './components/AppVisualBadge';
-import { AdminPanel } from './components/AdminPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
-type PublicTab = 'store' | 'how' | 'faq';
+const AdminPanel = React.lazy(() =>
+  import('./components/AdminPanel').then((mod) => ({ default: mod.AdminPanel }))
+);
 
-const FILTER_CATEGORIES: ('সব' | AppCategory)[] = [
-  'সব',
-  'এআই টুলস',
-  'চাকরির প্রস্তুতি',
-  'পিডিএফ ও নোট',
-  'ব্যবসা',
-];
+type PublicTab = 'store' | 'how' | 'faq';
 
 const FALLBACK_STARTER_APP: StoreApp = {
   id: 'easysolve-space',
@@ -66,24 +70,7 @@ const FALLBACK_STARTER_APP: StoreApp = {
   isSeedPlaceholder: true,
 };
 
-const FAQS = [
-  {
-    q: 'এই ওয়েবসাইটে কি কোনো টাকা বা পেমেন্ট দিতে হবে?',
-    a: 'না, এই ওয়েবসাইটে কোনো পেমেন্ট নেওয়া হয় না। এটি শুধু অ্যাপগুলোর দোকান বা ঠিকানা। আপনি পছন্দের অ্যাপে ঢুকে লগইন করলেই শুরুতে ফ্রি ক্রেডিট পাবেন।',
-  },
-  {
-    q: 'ফ্রি ক্রেডিট শেষ হলে কীভাবে ব্যবহার করব?',
-    a: 'আপনি যে অ্যাপটি ব্যবহার করছেন, সেই অ্যাপের ভেতর থেকেই ক্রেডিট কিনতে বা টপ-আপ করতে পারবেন। কোনো মাসিক সাবস্ক্রিপশনের ঝামেলা নেই।',
-  },
-  {
-    q: 'অ্যাপ ব্যবহারের জন্য কি আলাদাভাবে লগইন করতে হবে?',
-    a: 'হ্যাঁ, প্রতিটি অ্যাপের ভেতর আপনার নিজস্ব অ্যাকাউন্ট থাকবে, যাতে আপনার ফ্রি ক্রেডিট ও কাজের ইতিহাস নিরাপদ থাকে।',
-  },
-  {
-    q: 'মোবাইল ও কম্পিউটার দুটোতেই কি অ্যাপ চালানো যাবে?',
-    a: 'অবশ্যই। যেকোনো আধুনিক মোবাইল ব্রাউজার বা কম্পিউটার থেকে সরাসরি ওয়েব অ্যাপের মতোই সহজে ব্যবহার করতে পারবেন এবং এই দোকানটিও হোম স্ক্রিনে ইনস্টল করতে পারবেন।',
-  },
-];
+const STEP_ICONS = [LayoutGrid, LogIn, Coins, Sparkles, Target, ShieldCheck];
 
 function checkIsAdminRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -94,27 +81,59 @@ function checkIsAdminRoute(): boolean {
   );
 }
 
+function getSystemDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminRoute);
   const [activeTab, setActiveTab] = useState<PublicTab>('store');
   const [firestoreApps, setFirestoreApps] = useState<StoreApp[] | null>(null);
-  const [settings, setSettings] = useState<StoreSettings>({
-    whatsappNumber: '',
-    supportEmail: '',
-  });
-  const [selectedCategory, setSelectedCategory] = useState<'সব' | AppCategory>('সব');
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [selectedCategory, setSelectedCategory] = useState<string>('সব');
   const [selectedApp, setSelectedApp] = useState<StoreApp | null>(null);
   const [screenshotError, setScreenshotError] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const [heroImgError, setHeroImgError] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  );
+  const [userToggledTheme, setUserToggledTheme] = useState(false);
+  const [isDark, setIsDark] = useState<boolean>(getSystemDark);
+
+  useEffect(() => {
+    if (!userToggledTheme) {
+      if (settings.defaultThemeMode === 'dark') {
+        setIsDark(true);
+      } else if (settings.defaultThemeMode === 'light') {
+        setIsDark(false);
+      } else {
+        setIsDark(getSystemDark());
+      }
+    }
+  }, [settings.defaultThemeMode, userToggledTheme]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
+
+  useEffect(() => {
+    if (settings.brandName) {
+      document.title = `${settings.brandName} — ডিজিটাল অ্যাপ স্টোর`;
+    }
+  }, [settings.brandName]);
+
+  useEffect(() => {
+    setLogoError(false);
+    setHeroImgError(false);
+  }, [settings.logoUrl, settings.heroImageUrl]);
+
+  useEffect(() => {
+    if (activeTab === 'how' && !settings.showHowItWorksTab) {
+      setActiveTab('store');
+    } else if (activeTab === 'faq' && !settings.showFaqTab) {
+      setActiveTab('store');
+    }
+  }, [activeTab, settings.showHowItWorksTab, settings.showFaqTab]);
 
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(checkIsAdminRoute());
@@ -136,7 +155,7 @@ export default function App() {
           return {
             id: docSnap.id,
             name: String(d.name ?? ''),
-            category: (d.category as AppCategory) ?? 'এআই টুলস',
+            category: String(d.category ?? 'এআই টুলস'),
             badge: String(d.badge ?? 'লাইভ অ্যাপ'),
             tagline: String(d.tagline ?? ''),
             description: String(d.description ?? ''),
@@ -161,11 +180,9 @@ export default function App() {
       doc(db, 'settings', 'storefront'),
       (docSnap) => {
         if (docSnap.exists()) {
-          const d = docSnap.data();
-          setSettings({
-            whatsappNumber: String(d.whatsappNumber ?? ''),
-            supportEmail: String(d.supportEmail ?? ''),
-          });
+          setSettings(mergeStoreSettings(docSnap.data() as Record<string, unknown>));
+        } else {
+          setSettings(DEFAULT_STORE_SETTINGS);
         }
       },
       (err) => {
@@ -185,6 +202,19 @@ export default function App() {
     return firestoreApps;
   }, [firestoreApps]);
 
+  const dynamicCategories = useMemo(() => {
+    const unique = Array.from(
+      new Set(visibleApps.map((app) => app.category.trim()).filter(Boolean))
+    );
+    return ['সব', ...unique];
+  }, [visibleApps]);
+
+  useEffect(() => {
+    if (!dynamicCategories.includes(selectedCategory)) {
+      setSelectedCategory('সব');
+    }
+  }, [dynamicCategories, selectedCategory]);
+
   const filteredApps = useMemo(() => {
     if (selectedCategory === 'সব') return visibleApps;
     return visibleApps.filter((item) => item.category === selectedCategory);
@@ -201,24 +231,40 @@ export default function App() {
   };
 
   const handleBackToStore = () => {
-    if (window.location.pathname !== '/') {
-      window.history.pushState({}, '', '/');
-    } else if (window.location.hash) {
+    if (window.location.pathname !== '/' || window.location.hash) {
       window.history.pushState({}, '', '/');
     }
     setIsAdminRoute(false);
     setActiveTab('store');
   };
 
+  const handleToggleDark = () => {
+    setUserToggledTheme(true);
+    setIsDark((prev) => !prev);
+  };
+
+  const theme = THEME_STYLES[settings.themeColor] ?? THEME_STYLES.indigo;
   const whatsappDigits = settings.whatsappNumber.replace(/[^\d]/g, '');
   const hasWhatsapp = whatsappDigits.length >= 6;
   const hasEmail = settings.supportEmail.includes('@');
+  const hasValidLogo = Boolean(settings.logoUrl && isSafeHttpUrl(settings.logoUrl) && !logoError);
+  const hasValidHeroImg = Boolean(
+    settings.heroImageUrl && isSafeHttpUrl(settings.heroImageUrl) && !heroImgError
+  );
 
   if (isAdminRoute) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <main className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
-          <AdminPanel onBackToStore={handleBackToStore} settings={settings} />
+          <React.Suspense
+            fallback={
+              <div className="mx-auto max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+                এডমিন প্যানেল লোড হচ্ছে...
+              </div>
+            }
+          >
+            <AdminPanel onBackToStore={handleBackToStore} settings={settings} />
+          </React.Suspense>
         </main>
       </div>
     );
@@ -230,21 +276,50 @@ export default function App() {
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     { id: 'store', label: 'দোকান', icon: LayoutGrid },
-    { id: 'how', label: 'কীভাবে চলে', icon: Coins },
-    { id: 'faq', label: 'প্রশ্নোত্তর', icon: HelpCircle },
+    ...(settings.showHowItWorksTab
+      ? [{ id: 'how' as PublicTab, label: 'কীভাবে চলে', icon: Coins }]
+      : []),
+    ...(settings.showFaqTab
+      ? [{ id: 'faq' as PublicTab, label: 'প্রশ্নোত্তর', icon: HelpCircle }]
+      : []),
   ];
+
+  const gridClass =
+    settings.cardColumns === '2'
+      ? 'grid-cols-1 md:grid-cols-2'
+      : settings.cardColumns === '3'
+      ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+      : filteredApps.length === 1
+      ? 'grid-cols-1 max-w-xl'
+      : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
+
+  const mobileNavGridClass =
+    publicNavItems.length === 1
+      ? 'grid-cols-1'
+      : publicNavItems.length === 2
+      ? 'grid-cols-2'
+      : 'grid-cols-3';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col">
-      {/* ডেস্কটপ টপ বার — সাধারণ ভিজিটরদের জন্য কোনো এডমিন বাটন নেই */}
+      {/* ডেস্কটপ টপ বার */}
       <header className="hidden md:block sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6">
           <button
             type="button"
             onClick={() => setActiveTab('store')}
-            className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Easysolve
+            {hasValidLogo && (
+              <img
+                src={settings.logoUrl}
+                alt={`${settings.brandName} লোগো`}
+                referrerPolicy="no-referrer"
+                onError={() => setLogoError(true)}
+                className="h-8 w-8 rounded-lg object-cover shrink-0"
+              />
+            )}
+            <span>{settings.brandName}</span>
           </button>
 
           <nav aria-label="প্রধান মেনু" className="flex items-center gap-7">
@@ -257,13 +332,15 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
-                      ? 'text-indigo-600 dark:text-indigo-400'
+                      ? theme.activeNavText
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                    <span
+                      className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${theme.activeNavBar}`}
+                    />
                   )}
                 </button>
               );
@@ -271,7 +348,10 @@ export default function App() {
           </nav>
 
           <div className="shrink-0">
-            <PWAInstallButton />
+            <PWAInstallButton
+              brandName={settings.brandName}
+              themeColor={settings.themeColor}
+            />
           </div>
         </div>
       </header>
@@ -281,16 +361,29 @@ export default function App() {
         <button
           type="button"
           onClick={() => setActiveTab('store')}
-          className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
         >
-          Easysolve
+          {hasValidLogo && (
+            <img
+              src={settings.logoUrl}
+              alt={`${settings.brandName} লোগো`}
+              referrerPolicy="no-referrer"
+              onError={() => setLogoError(true)}
+              className="h-7 w-7 rounded-lg object-cover shrink-0"
+            />
+          )}
+          <span>{settings.brandName}</span>
         </button>
 
         <div className="flex items-center gap-2">
-          <PWAInstallButton compact />
+          <PWAInstallButton
+            compact
+            brandName={settings.brandName}
+            themeColor={settings.themeColor}
+          />
           <button
             type="button"
-            onClick={() => setIsDark((prev) => !prev)}
+            onClick={handleToggleDark}
             aria-label="থিম বদলান"
             className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
           >
@@ -302,67 +395,110 @@ export default function App() {
       {/* মূল কনটেন্ট */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-7 sm:py-10 pb-24 md:pb-14">
         {activeTab === 'store' && (
-          <div className="space-y-12">
-            {/* হিরো */}
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-10">
-              <div className="max-w-2xl">
-                <p className="text-xs font-bold text-teal-600 dark:text-teal-400">
-                  ওয়েবসাইটে কোনো পেমেন্ট নেই · প্রতিটি অ্যাপে লগইনেই ফ্রি ক্রেডিট
-                </p>
-                <h1 className="mt-2.5 text-3xl sm:text-4xl font-extrabold leading-tight text-slate-900 dark:text-white text-balance">
-                  সময় বাঁচান, প্রস্তুতি হোক গোছানো
-                </h1>
-                <p className="mt-3.5 text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                  চাকরির প্রার্থী, শিক্ষার্থী ও ছোট ব্যবসায়ীদের জন্য আমাদের ডিজিটাল অ্যাপ। পছন্দের অ্যাপ খুলে লগইন করলেই ফ্রি ক্রেডিট পাবেন—ক্রেডিট শেষ হলে অ্যাপের ভেতর থেকেই কিনতে পারবেন।
-                </p>
-
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  {visibleApps[0] && isSafeHttpUrl(visibleApps[0].launchUrl) ? (
-                    <a
-                      href={visibleApps[0].launchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => recordAppClick(visibleApps[0])}
-                      className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
-                    >
-                      <span>{visibleApps[0].name} খুলুন</span>
-                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  ) : (
-                    <a
-                      href="#app-list"
-                      className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
-                    >
-                      <span>অ্যাপ দেখুন</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('how')}
-                    className="min-h-[46px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <span>কীভাবে কাজ করে?</span>
-                  </button>
-                </div>
+          <div className="space-y-10 sm:space-y-12">
+            {/* স্লিম ঘোষণা বার (যদি এডমিন দেন) */}
+            {settings.announcementText.trim().length > 0 && (
+              <div
+                className={`rounded-xl border px-4 py-2.5 text-center text-xs sm:text-sm font-semibold ${theme.announcementBg}`}
+              >
+                {settings.announcementText}
               </div>
-            </section>
+            )}
+
+            {/* হিরো সেকশন */}
+            {settings.showHeroSection && (
+              <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-10">
+                <div
+                  className={
+                    hasValidHeroImg
+                      ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch'
+                      : 'max-w-2xl'
+                  }
+                >
+                  <div className={hasValidHeroImg ? 'lg:col-span-7 flex flex-col justify-center' : ''}>
+                    {settings.heroKicker.trim().length > 0 && (
+                      <p className={`text-xs font-bold ${theme.kickerText}`}>
+                        {settings.heroKicker}
+                      </p>
+                    )}
+                    <h1 className="mt-2.5 text-3xl sm:text-4xl font-extrabold leading-tight text-slate-900 dark:text-white text-balance">
+                      {settings.heroTitle}
+                    </h1>
+                    {settings.heroSubtitle.trim().length > 0 && (
+                      <p className="mt-3.5 text-base leading-relaxed text-slate-600 dark:text-slate-300">
+                        {settings.heroSubtitle}
+                      </p>
+                    )}
+
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                      {visibleApps[0] && isSafeHttpUrl(visibleApps[0].launchUrl) ? (
+                        <a
+                          href={visibleApps[0].launchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => recordAppClick(visibleApps[0])}
+                          className={`min-h-[46px] inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${theme.primaryButton}`}
+                        >
+                          <span>
+                            {settings.heroPrimaryCtaLabel.trim() || `${visibleApps[0].name} খুলুন`}
+                          </span>
+                          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <a
+                          href="#app-list"
+                          className={`min-h-[46px] inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${theme.primaryButton}`}
+                        >
+                          <span>{settings.heroPrimaryCtaLabel.trim() || 'অ্যাপ দেখুন'}</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                      )}
+
+                      {settings.showHowItWorksTab &&
+                        settings.heroSecondaryCtaLabel.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('how')}
+                            className="min-h-[46px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <span>{settings.heroSecondaryCtaLabel}</span>
+                          </button>
+                        )}
+                    </div>
+                  </div>
+
+                  {hasValidHeroImg && (
+                    <div className="lg:col-span-5 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
+                      <img
+                        src={settings.heroImageUrl}
+                        alt={settings.heroTitle}
+                        referrerPolicy="no-referrer"
+                        onError={() => setHeroImgError(true)}
+                        className="w-full h-56 lg:h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
             {/* অ্যাপ তালিকা */}
             <section id="app-list" className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-                    আমাদের অ্যাপসমূহ
+                    {settings.appsSectionTitle}
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    যেকোনো অ্যাপ ওপেন করে ফ্রি ক্রেডিটে ব্যবহার শুরু করুন
-                  </p>
+                  {settings.appsSectionSubtitle.trim().length > 0 && (
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      {settings.appsSectionSubtitle}
+                    </p>
+                  )}
                 </div>
 
-                {visibleApps.length > 1 && (
+                {dynamicCategories.length > 2 && (
                   <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 p-1">
-                    {FILTER_CATEGORIES.map((cat) => (
+                    {dynamicCategories.map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -392,19 +528,13 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSelectedCategory('সব')}
-                    className="min-h-[42px] rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                    className={`min-h-[42px] rounded-xl px-5 py-2 text-xs font-semibold cursor-pointer ${theme.primaryButton}`}
                   >
                     সব অ্যাপ দেখুন
                   </button>
                 </div>
               ) : (
-                <div
-                  className={`grid gap-6 ${
-                    filteredApps.length === 1
-                      ? 'grid-cols-1 max-w-xl'
-                      : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-                  }`}
-                >
+                <div className={`grid gap-6 ${gridClass}`}>
                   {filteredApps.map((app) => (
                     <article
                       key={app.id}
@@ -439,7 +569,7 @@ export default function App() {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => recordAppClick(app)}
-                            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
+                            className={`flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${theme.primaryButton}`}
                           >
                             <span>অ্যাপ খুলুন</span>
                             <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -451,7 +581,7 @@ export default function App() {
                             setScreenshotError(false);
                             setSelectedApp(app);
                           }}
-                          className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
                         >
                           বিস্তারিত
                         </button>
@@ -462,16 +592,18 @@ export default function App() {
               )}
             </section>
 
-            {/* সরাসরি সহায়তা / হোয়াটসঅ্যাপ সেকশন (যদি এডমিন সেট করে থাকেন) */}
+            {/* সরাসরি সহায়তা / হোয়াটসঅ্যাপ সেকশন */}
             {(hasWhatsapp || hasEmail) && (
               <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    সহায়তা বা জিজ্ঞাসা আছে?
+                    {settings.supportTitle}
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                    আমাদের সাথে সরাসরি যোগাযোগ করতে পারেন।
-                  </p>
+                  {settings.supportSubtitle.trim().length > 0 && (
+                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                      {settings.supportSubtitle}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   {hasWhatsapp && (
@@ -479,7 +611,7 @@ export default function App() {
                       href={`https://wa.me/${whatsappDigits}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
+                      className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 whitespace-nowrap"
                     >
                       <MessageCircle className="h-4 w-4" />
                       <span>WhatsApp সহায়তা</span>
@@ -488,7 +620,7 @@ export default function App() {
                   {hasEmail && (
                     <a
                       href={`mailto:${settings.supportEmail}`}
-                      className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                     >
                       <Mail className="h-4 w-4" />
                       <span>ইমেইল করুন</span>
@@ -500,54 +632,44 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'how' && (
+        {activeTab === 'how' && settings.showHowItWorksTab && (
           <div className="space-y-8">
             <div className="max-w-2xl">
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-                কীভাবে কাজ করে (ক্রেডিট সিস্টেম)
+                {settings.howTitle}
               </h1>
-              <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300">
-                Easysolve ওয়েবসাইটে কোনো পেমেন্ট বা মাসিক সাবস্ক্রিপশন নেই। প্রতিটি অ্যাপের ভেতর ক্রেডিট সিস্টেমে কাজ হয়।
-              </p>
+              {settings.howSubtitle.trim().length > 0 && (
+                <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300">
+                  {settings.howSubtitle}
+                </p>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                  <LayoutGrid className="h-5 w-5" />
-                </div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  ১. দোকান থেকে অ্যাপ খুলুন
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  দোকানে থাকা পছন্দের অ্যাপের &quot;অ্যাপ খুলুন&quot; বাটনে ক্লিক করে সরাসরি অ্যাপের ওয়েব ঠিকানায় প্রবেশ করুন।
-                </p>
+            {settings.howSteps.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {settings.howSteps.map((step, index) => {
+                  const Icon = STEP_ICONS[index % STEP_ICONS.length];
+                  return (
+                    <div
+                      key={index}
+                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3"
+                    >
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl ${theme.softIconBg}`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        {step.title}
+                      </h2>
+                      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                        {step.description}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
-                  <LogIn className="h-5 w-5" />
-                </div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  ২. লগইন করে ফ্রি ক্রেডিট পান
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  অ্যাপের ভেতরে লগইন বা অ্যাকাউন্ট খুললেই শুরুতে ফ্রি ক্রেডিট পাবেন, যাতে ব্যবহার করে যাচাই করতে পারেন।
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <Coins className="h-5 w-5" />
-                </div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  ৩. ক্রেডিট শেষ হলে অ্যাপেই কিনুন
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  ফ্রি ক্রেডিট শেষ হয়ে গেলে ওই অ্যাপের ভেতর থেকেই নিজের প্রয়োজনমতো ক্রেডিট কিনে ব্যবহার চালিয়ে যান।
-                </p>
-              </div>
-            </div>
+            )}
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -564,7 +686,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('store')}
-                className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 whitespace-nowrap shrink-0 cursor-pointer"
+                className={`min-h-[44px] rounded-xl px-5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer ${theme.primaryButton}`}
               >
                 দোকানে ফিরে যান
               </button>
@@ -572,19 +694,21 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'faq' && (
+        {activeTab === 'faq' && settings.showFaqTab && (
           <div className="mx-auto max-w-3xl space-y-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-                সচরাচর জিজ্ঞাসিত প্রশ্ন
+                {settings.faqTitle}
               </h1>
-              <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-                অ্যাপ ও ক্রেডিট ব্যবহার নিয়ে সাধারণ প্রশ্নগুলোর উত্তর।
-              </p>
+              {settings.faqSubtitle.trim().length > 0 && (
+                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+                  {settings.faqSubtitle}
+                </p>
+              )}
             </div>
 
             <div className="space-y-3">
-              {FAQS.map((item, idx) => {
+              {settings.faqs.map((item, idx) => {
                 const isOpen = openFaqIndex === idx;
                 return (
                   <div
@@ -620,11 +744,11 @@ export default function App() {
       {/* ডেস্কটপ ফুটার */}
       <footer className="hidden md:block border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5 text-xs text-slate-500 dark:text-slate-400">
-          <span>© ২০২৬ Easysolve — ডিজিটাল অ্যাপ স্টোর</span>
+          <span>{settings.footerText}</span>
           <button
             type="button"
-            onClick={() => setIsDark((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 cursor-pointer"
+            onClick={handleToggleDark}
+            className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors"
           >
             {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             <span>{isDark ? 'লাইট মোড' : 'ডার্ক মোড'}</span>
@@ -632,33 +756,33 @@ export default function App() {
         </div>
       </footer>
 
-      {/* মোবাইল ফিক্সড বটম নেভিগেশন (৩টি পাবলিক ট্যাব) */}
-      <nav
-        aria-label="মোবাইল নেভিগেশন"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-safe"
-      >
-        <div className="grid h-[60px] grid-cols-3 items-center">
-          {publicNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 ${
-                  active
-                    ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="text-[11px] leading-none">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* মোবাইল ফিক্সড বটম নেভিগেশন */}
+      {publicNavItems.length > 1 && (
+        <nav
+          aria-label="মোবাইল নেভিগেশন"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-safe"
+        >
+          <div className={`grid h-[60px] ${mobileNavGridClass} items-center`}>
+            {publicNavItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 ${
+                    active ? `${theme.activeNavText} font-semibold` : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <span className="text-[11px] leading-none">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       {/* অ্যাপ বিস্তারিত পপ-আপ / শীট */}
       {selectedApp && (
@@ -749,7 +873,7 @@ export default function App() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => recordAppClick(selectedApp)}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
+                  className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${theme.primaryButton}`}
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                   <span>অ্যাপ খুলুন</span>
@@ -759,7 +883,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSelectedApp(null)}
-                className="min-h-[48px] rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                className="min-h-[48px] rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap cursor-pointer"
               >
                 বন্ধ করুন
               </button>
